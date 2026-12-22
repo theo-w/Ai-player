@@ -1,0 +1,316 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Studio member profile linked to Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "organization": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "organization", "createdAt", "updatedAt"]
+    },
+    "PlayerPersona": {
+      "title": "PlayerPersona",
+      "description": "AI player avatar persona capturing gameplay habits, cognitive tolerance, and psychological profile.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "archetype": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "avatarUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "ageGroup": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "playFrequency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "skillLevel": {
+          "type": "number",
+          "description": "1 to 10 mechanical proficiency."
+        },
+        "patienceMinutes": {
+          "type": "number",
+          "description": "1 to 180 minutes before churn risk peaks."
+        },
+        "frustrationSensitivity": {
+          "type": "number",
+          "description": "1 to 10 sensitivity to difficulty spikes or friction."
+        },
+        "readingHabit": {
+          "type": "string",
+          "enum": ["skip", "skim", "thorough"]
+        },
+        "spendingStyle": {
+          "type": "string",
+          "enum": ["f2p", "light", "mid", "whale"]
+        },
+        "explorationDrive": {
+          "type": "number",
+          "description": "1 to 10 curiosity for side content."
+        },
+        "socialReliance": {
+          "type": "number",
+          "description": "1 to 10 reliance on multiplayer or social loops."
+        },
+        "coreHabits": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "painTriggers": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "archetype",
+        "summary",
+        "avatarUrl",
+        "ageGroup",
+        "playFrequency",
+        "skillLevel",
+        "patienceMinutes",
+        "frustrationSensitivity",
+        "readingHabit",
+        "spendingStyle",
+        "explorationDrive",
+        "socialReliance",
+        "coreHabits",
+        "painTriggers",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EvaluationReport": {
+      "title": "EvaluationReport",
+      "description": "Structured multi-persona AI game evaluation report with emotion timelines, friction attribution, and credibility notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "genre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "monetization": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "scenarioDescription": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "overallScore": {
+          "type": "number",
+          "description": "0 to 100 composite evaluation score."
+        },
+        "confidenceLevel": {
+          "type": "string",
+          "enum": ["high", "medium", "low"]
+        },
+        "confidenceScore": {
+          "type": "number",
+          "description": "0 to 100 credibility confidence score."
+        },
+        "personaCount": {
+          "type": "number",
+          "description": "1 to 5 personas participating."
+        },
+        "reportData": {
+          "type": "object",
+          "description": "Structured report payload without base64 media."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "gameTitle",
+        "genre",
+        "platform",
+        "monetization",
+        "stage",
+        "scenarioDescription",
+        "overallScore",
+        "confidenceLevel",
+        "confidenceScore",
+        "personaCount",
+        "reportData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CalibrationRecord": {
+      "title": "CalibrationRecord",
+      "description": "Human playtest vs AI evaluation comparison entry for measuring real-world credibility drift.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "dimension": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "aiScore": {
+          "type": "number",
+          "description": "0 to 100 AI predicted score."
+        },
+        "humanScore": {
+          "type": "number",
+          "description": "0 to 100 verified human blind-test score."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["aligned", "overestimated", "underestimated", "pending"]
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "reportId",
+        "gameTitle",
+        "dimension",
+        "aiScore",
+        "humanScore",
+        "verdict",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private studio user profile."
+    },
+    "/personas/{personaId}": {
+      "schema": { "$ref": "#/entities/PlayerPersona" },
+      "description": "User-owned AI player persona profiles."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/EvaluationReport" },
+      "description": "User-owned structured game evaluation reports."
+    },
+    "/calibrations/{calibrationId}": {
+      "schema": { "$ref": "#/entities/CalibrationRecord" },
+      "description": "User-owned AI vs human blind-test calibration records."
+    }
+  }
+}

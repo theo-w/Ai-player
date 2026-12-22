@@ -1,0 +1,237 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && ownerId == request.auth.uid;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNumberInRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    // Validation blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'organization', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'organization', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isBoundedString(data.displayName, 1, 80)
+        && isBoundedString(data.organization, 0, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: PlayerPersona
+    function isValidPersona(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'archetype', 'summary', 'avatarUrl', 'ageGroup',
+          'playFrequency', 'skillLevel', 'patienceMinutes', 'frustrationSensitivity',
+          'readingHabit', 'spendingStyle', 'explorationDrive', 'socialReliance',
+          'coreHabits', 'painTriggers', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'archetype', 'summary', 'avatarUrl', 'ageGroup',
+          'playFrequency', 'skillLevel', 'patienceMinutes', 'frustrationSensitivity',
+          'readingHabit', 'spendingStyle', 'explorationDrive', 'socialReliance',
+          'coreHabits', 'painTriggers', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.name, 1, 60)
+        && isBoundedString(data.archetype, 1, 60)
+        && isBoundedString(data.summary, 1, 300)
+        && isBoundedString(data.avatarUrl, 0, 300)
+        && isBoundedString(data.ageGroup, 1, 30)
+        && isBoundedString(data.playFrequency, 1, 60)
+        && isNumberInRange(data.skillLevel, 1, 10)
+        && isNumberInRange(data.patienceMinutes, 1, 180)
+        && isNumberInRange(data.frustrationSensitivity, 1, 10)
+        && data.readingHabit in ['skip', 'skim', 'thorough']
+        && data.spendingStyle in ['f2p', 'light', 'mid', 'whale']
+        && isNumberInRange(data.explorationDrive, 1, 10)
+        && isNumberInRange(data.socialReliance, 1, 10)
+        && isBoundedString(data.coreHabits, 0, 600)
+        && isBoundedString(data.painTriggers, 0, 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: EvaluationReport
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'ownerId', 'gameTitle', 'genre', 'platform', 'monetization', 'stage',
+          'scenarioDescription', 'overallScore', 'confidenceLevel', 'confidenceScore',
+          'personaCount', 'reportData', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'gameTitle', 'genre', 'platform', 'monetization', 'stage',
+          'scenarioDescription', 'overallScore', 'confidenceLevel', 'confidenceScore',
+          'personaCount', 'reportData', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.gameTitle, 1, 100)
+        && isBoundedString(data.genre, 1, 60)
+        && isBoundedString(data.platform, 1, 60)
+        && isBoundedString(data.monetization, 1, 60)
+        && isBoundedString(data.stage, 1, 60)
+        && isBoundedString(data.scenarioDescription, 1, 2000)
+        && isNumberInRange(data.overallScore, 0, 100)
+        && data.confidenceLevel in ['high', 'medium', 'low']
+        && isNumberInRange(data.confidenceScore, 0, 100)
+        && isNumberInRange(data.personaCount, 1, 5)
+        && data.reportData is map
+        && data.reportData.size() >= 1
+        && data.reportData.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: CalibrationRecord
+    function isValidCalibration(data) {
+      return data.keys().hasAll([
+          'ownerId', 'reportId', 'gameTitle', 'dimension', 'aiScore',
+          'humanScore', 'verdict', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'reportId', 'gameTitle', 'dimension', 'aiScore',
+          'humanScore', 'verdict', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.reportId)
+        && isBoundedString(data.gameTitle, 1, 100)
+        && isBoundedString(data.dimension, 1, 60)
+        && isNumberInRange(data.aiScore, 0, 100)
+        && isNumberInRange(data.humanScore, 0, 100)
+        && data.verdict in ['aligned', 'overestimated', 'underestimated', 'pending']
+        && isBoundedString(data.notes, 0, 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users collection (strictly private to owner)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'organization', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // AI Player Personas collection
+    match /personas/{personaId} {
+      allow get: if isSignedIn() && isValidId(personaId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(personaId)
+        && isValidPersona(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(personaId)
+        && isOwner(existing().ownerId)
+        && isValidPersona(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'archetype', 'summary', 'avatarUrl', 'ageGroup', 'playFrequency',
+          'skillLevel', 'patienceMinutes', 'frustrationSensitivity', 'readingHabit',
+          'spendingStyle', 'explorationDrive', 'socialReliance', 'coreHabits',
+          'painTriggers', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(personaId) && isOwner(existing().ownerId);
+    }
+
+    // Evaluation Reports collection
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(reportId)
+        && isOwner(existing().ownerId)
+        && isValidReport(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'overallScore', 'confidenceLevel', 'confidenceScore', 'reportData', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(reportId) && isOwner(existing().ownerId);
+    }
+
+    // Human-vs-AI Calibration Records collection
+    match /calibrations/{calibrationId} {
+      allow get: if isSignedIn() && isValidId(calibrationId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(calibrationId)
+        && isValidCalibration(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/reports/$(incoming().reportId))
+        && get(/databases/$(database)/documents/reports/$(incoming().reportId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified()
+        && isValidId(calibrationId)
+        && isOwner(existing().ownerId)
+        && isValidCalibration(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().reportId == existing().reportId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'humanScore', 'verdict', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(calibrationId) && isOwner(existing().ownerId);
+    }
+  }
+}

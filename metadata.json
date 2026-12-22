@@ -1,0 +1,6 @@
+{
+  "name": "真感评测 · PlaySense",
+  "description": "面向游戏厂商的真实玩家 AI 分身评测平台。模拟真实玩家操作习惯与心理情绪曲线，输出高可信度游戏评测报告、问题归因与人工盲测校准基准。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
