@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
+  CheckCircle2,
+  ClipboardList,
   Download,
   ExternalLink,
   MessageSquare,
@@ -9,6 +11,7 @@ import {
   Trash2,
   Loader2,
   AlertTriangle,
+  XCircle,
 } from 'lucide-react';
 import type {
   CalibrationRecord,
@@ -16,14 +19,17 @@ import type {
   DimensionScores,
   EvaluationReport,
   PlayerPersona,
+  VerificationStatus,
 } from '../types';
 import {
   CONFIDENCE_LABELS,
   DIMENSION_LABELS,
   EMOTION_LABELS,
+  EVIDENCE_TYPE_META,
   READING_HABIT_TEXT,
   SEVERITY_META,
   SPENDING_STYLE_TEXT,
+  VERIFY_CATEGORY_META,
 } from '../data/defaultPersonas';
 import { EmotionCurveChart } from './EmotionCurveChart';
 import { Avatar } from './Avatar';
@@ -34,18 +40,24 @@ interface ReportDetailViewProps {
   onBack: () => void;
   onDelete: (id: string) => Promise<void>;
   onAddCalibration: (record: Omit<CalibrationRecord, 'id' | 'createdAt'>) => Promise<void>;
+  onUpdateChecklist?: (reportId: string, itemId: string, status: VerificationStatus) => Promise<void>;
 }
 
 function buildMarkdownReport(report: EvaluationReport): string {
   const { reportData } = report;
   const conf = CONFIDENCE_LABELS[report.confidenceLevel] || CONFIDENCE_LABELS.medium;
+  const dimLabels = reportData.rubricMeta?.dimensionLabels || DIMENSION_LABELS;
   const lines: string[] = [
     `# 《${report.gameTitle}》AI 玩家分身评测报告`,
     ``,
+    `- 评估标准：${reportData.rubricMeta?.label || '通用首测标准'}`,
     `- 品类：${report.genre} ｜ 平台：${report.platform} ｜ 阶段：${report.stage}`,
     `- 商业化模式：${report.monetization}`,
-    `- 综合评分：**${report.overallScore}/100** ｜ 置信度：**${conf.label}（${report.confidenceScore}%）**`,
+    `- 受众加权综合分：**${report.overallScore}/100** ｜ 置信度：**${conf.label}（${report.confidenceScore}%）**`,
     `- 样本分身：${report.personaCount} 位 ｜ 实机截图：${reportData.hasScreenshots ? `${reportData.screenshotCount} 张` : '未提供'}`,
+    ...(reportData.auditMetrics
+      ? [`- 证据锚定覆盖率：**${reportData.auditMetrics.evidenceCoveragePct}%**（${reportData.auditMetrics.groundedIssueCount} 条原文/画面证据 vs ${reportData.auditMetrics.inferredIssueCount} 条推演假设）｜ 分身极差：${reportData.auditMetrics.overallSpread} 分`]
+      : []),
     ``,
     `## 一、核心结论摘要`,
     reportData.executiveSummary,
@@ -54,16 +66,17 @@ function buildMarkdownReport(report: EvaluationReport): string {
     ...reportData.confidenceNotes.map((n) => `- 依据：${n}`),
     ...reportData.blindSpots.map((b) => `- 盲区（建议真人复核）：${b}`),
     ``,
-    `## 三、六维量化均分`,
-    ...(Object.keys(DIMENSION_LABELS) as Array<keyof DimensionScores>).map(
-      (k) => `- ${DIMENSION_LABELS[k]}：${reportData.dimensionScores[k]}/100`
-    ),
+    `## 三、六维量化均分（${reportData.rubricMeta?.label || '通用标准'}）`,
+    ...(Object.keys(dimLabels) as Array<keyof DimensionScores>).map((k) => {
+      const spread = reportData.auditMetrics?.dimensionSpreads?.[k];
+      return `- ${dimLabels[k]}：${reportData.dimensionScores[k]}/100${typeof spread === 'number' ? `（分身极差 ${spread}）` : ''}`;
+    }),
     ``,
-    `## 四、跨分身共性问题清单`,
-    ...reportData.consensusIssues.map(
-      (issue, i) =>
-        `${i + 1}. **[${SEVERITY_META[issue.severity]?.label || issue.severity}] ${issue.title}**（影响：${issue.affectedPersonas.join('、')} · 负责：${issue.ownerRole}）\n   - 根因：${issue.rootCause}\n   - 建议：${issue.actionItem}`
-    ),
+    `## 四、跨分身共性问题清单（含证据锚点）`,
+    ...reportData.consensusIssues.map((issue, i) => {
+      const evLabel = issue.evidenceType ? EVIDENCE_TYPE_META[issue.evidenceType]?.label : '未标明类型';
+      return `${i + 1}. **[${SEVERITY_META[issue.severity]?.label || issue.severity}] ${issue.title}**（影响：${issue.affectedPersonas.join('、')} · 负责：${issue.ownerRole}）\n   - 证据类型：${evLabel}${issue.evidenceQuote ? `｜锚点：「${issue.evidenceQuote}」` : ''}\n   - 根因：${issue.rootCause}\n   - 建议：${issue.actionItem}`;
+    }),
     ``,
     `## 五、分阶段整改路线图`,
     ...reportData.recommendedActions.map(
@@ -73,8 +86,32 @@ function buildMarkdownReport(report: EvaluationReport): string {
     `## 六、分身独立评价摘要`,
     ...reportData.personaEvaluations.map(
       (pe) =>
-        `### ${pe.personaName}（${pe.archetype}）— ${pe.overallScore}/100\n- 留存判断：${pe.predictedRetention}${pe.churnPointMinute > 0 ? `（第 ${pe.churnPointMinute} 分钟流失风险）` : ''}\n- 初体验：「${pe.firstImpression}」\n- 付费心理：${pe.monetizationReaction}\n- UI 视觉观察：${pe.uiVisualObservation}\n`
+        `### ${pe.personaName}（${pe.archetype}${pe.weightPercent ? ` · 权重 ${pe.weightPercent}%` : ''}）— ${pe.overallScore}/100\n- 留存判断：${pe.predictedRetention}${pe.churnPointMinute > 0 ? `（第 ${pe.churnPointMinute} 分钟流失风险）` : ''}\n- 初体验：「${pe.firstImpression}」\n- 付费心理：${pe.monetizationReaction}\n- UI 视觉观察：${pe.uiVisualObservation}\n`
     ),
+  ];
+  return lines.join('\n');
+}
+
+function buildChecklistMarkdown(report: EvaluationReport): string {
+  const items = report.reportData.verificationChecklist || [];
+  const statusText = (s: VerificationStatus) =>
+    s === 'confirmed' ? '[x] 已证实存在' : s === 'refuted' ? '[-] 与实测不符' : '[ ] 待复核';
+  const lines = [
+    `# 《${report.gameTitle}》精简真人复核执行清单`,
+    ``,
+    `> 说明：本清单仅覆盖 AI 高分歧项、高危阻断、缺乏直接证据的假设及感官/真实付费盲区，无需测试玩家撰写长篇问卷。`,
+    ``,
+    ...items.map((item, idx) => {
+      const cat = VERIFY_CATEGORY_META[item.category]?.label || item.category;
+      return [
+        `### ${idx + 1}. ${statusText(item.status)} · ${cat}`,
+        `- 建议样本：${item.targetSegment}`,
+        `- 定向任务：${item.taskPrompt}`,
+        `- 通过标准：${item.passCriteria}`,
+        `- 为何需真人验证：${item.whyHumanNeeded}`,
+        ``,
+      ].join('\n');
+    }),
   ];
   return lines.join('\n');
 }
@@ -85,6 +122,7 @@ export function ReportDetailView({
   onBack,
   onDelete,
   onAddCalibration,
+  onUpdateChecklist,
 }: ReportDetailViewProps) {
   const [activeTab, setActiveTab] = useState<string>('summary');
   const [chatPersonaId, setChatPersonaId] = useState<string>(
@@ -103,6 +141,13 @@ export function ReportDetailView({
 
   const { reportData } = report;
   const conf = CONFIDENCE_LABELS[report.confidenceLevel] || CONFIDENCE_LABELS.medium;
+  const dimLabels = reportData.rubricMeta?.dimensionLabels || DIMENSION_LABELS;
+  const audit = reportData.auditMetrics;
+  const checklist = reportData.verificationChecklist || [];
+  const confirmedCount = checklist.filter((i) => i.status === 'confirmed').length;
+  const refutedCount = checklist.filter((i) => i.status === 'refuted').length;
+  const reviewedCount = confirmedCount + refutedCount;
+
   const activePersonaEval =
     activeTab === 'summary'
       ? null
@@ -111,17 +156,21 @@ export function ReportDetailView({
   const findAvatar = (id: string, name: string) =>
     personas.find((p) => p.id === id || p.name === name)?.avatarUrl || '';
 
-  const exportFile = (format: 'md' | 'json') => {
+  const exportFile = (format: 'md' | 'json' | 'checklist') => {
     const content =
       format === 'md'
         ? buildMarkdownReport(report)
-        : JSON.stringify(report, null, 2);
-    const mime = format === 'md' ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8';
+        : format === 'checklist'
+          ? buildChecklistMarkdown(report)
+          : JSON.stringify(report, null, 2);
+    const ext = format === 'json' ? 'json' : 'md';
+    const suffix = format === 'checklist' ? '_真人复核执行清单' : '_AI玩家评测报告';
+    const mime = format === 'json' ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8';
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${report.gameTitle}_AI玩家评测报告.${format}`;
+    a.download = `${report.gameTitle}${suffix}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -192,7 +241,7 @@ export function ReportDetailView({
     await onAddCalibration({
       reportId: report.id,
       gameTitle: report.gameTitle,
-      dimension: DIMENSION_LABELS[calDimension],
+      dimension: dimLabels[calDimension],
       aiScore,
       humanScore: calHumanScore,
       verdict,
@@ -274,9 +323,9 @@ export function ReportDetailView({
                 onChange={(e) => setCalDimension(e.target.value as keyof DimensionScores)}
                 className="w-full px-3 py-2 text-sm border border-[#D0D5DD] rounded-lg bg-white"
               >
-                {(Object.keys(DIMENSION_LABELS) as Array<keyof DimensionScores>).map((k) => (
+                {(Object.keys(dimLabels) as Array<keyof DimensionScores>).map((k) => (
                   <option key={k} value={k}>
-                    {DIMENSION_LABELS[k]}（AI 预测 {reportData.dimensionScores[k]}）
+                    {dimLabels[k]}（AI 预测 {reportData.dimensionScores[k]}）
                   </option>
                 ))}
               </select>
@@ -347,30 +396,70 @@ export function ReportDetailView({
             </p>
           </div>
 
-          <div className="flex items-stretch gap-6 shrink-0 border-t pt-4 md:border-t-0 md:pt-0 md:border-l md:pl-6 border-[#EEF2F6]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-5 shrink-0 border-t pt-4 md:border-t-0 md:pt-0 md:border-l md:pl-6 border-[#EEF2F6]">
             <div>
-              <p className="text-xs text-[#667085]">综合均分</p>
-              <div className="text-3xl font-semibold font-mono tabular-nums text-[#111827] mt-1">
+              <p className="text-xs text-[#667085]">加权综合分</p>
+              <div className="text-2xl font-semibold font-mono tabular-nums text-[#111827] mt-1">
                 {report.overallScore}
-                <span className="text-sm font-normal text-[#98A2B3]"> /100</span>
+                <span className="text-xs font-normal text-[#98A2B3]"> /100</span>
               </div>
-              <p className="text-[11px] text-[#667085] mt-1">{report.personaCount} 位分身算数平均</p>
+              <p className="text-[11px] text-[#667085] mt-1">
+                {reportData.rubricMeta?.label || `${report.personaCount} 位分身均分`}
+              </p>
             </div>
             <div>
               <p className="text-xs text-[#667085]">评估置信度</p>
               <div
-                className="text-3xl font-semibold font-mono tabular-nums mt-1"
+                className="text-2xl font-semibold font-mono tabular-nums mt-1"
                 style={{ color: conf.color }}
               >
                 {report.confidenceScore}
-                <span className="text-sm font-normal">%</span>
+                <span className="text-xs font-normal">%</span>
               </div>
               <p className="text-[11px] mt-1" style={{ color: conf.color }}>
                 {conf.label}
               </p>
             </div>
+            {audit && (
+              <>
+                <div>
+                  <p className="text-xs text-[#667085]">证据锚定率</p>
+                  <div className="text-2xl font-semibold font-mono tabular-nums text-[#15803D] mt-1">
+                    {audit.evidenceCoveragePct}
+                    <span className="text-xs font-normal">%</span>
+                  </div>
+                  <p className="text-[11px] text-[#667085] mt-1 tabular-nums">
+                    {audit.groundedIssueCount} 证据 · {audit.inferredIssueCount} 推演
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-[#667085]">分身观点极差</p>
+                  <div className={`text-2xl font-semibold font-mono tabular-nums mt-1 ${audit.overallSpread >= 20 ? 'text-[#B45309]' : 'text-[#111827]'}`}>
+                    {audit.overallSpread}
+                    <span className="text-xs font-normal text-[#98A2B3]"> 分</span>
+                  </div>
+                  <p className="text-[11px] text-[#667085] mt-1">
+                    {audit.overallSpread >= 20 ? '视角分化显著' : audit.overallSpread === 0 ? '单分身样本' : '跨群体趋于共识'}
+                  </p>
+                </div>
+              </>
+            )}
           </div>
         </div>
+
+        {/* Transparent mathematical weighting formula */}
+        {reportData.personaEvaluations.length > 0 && (
+          <div className="text-[11px] text-[#667085] bg-[#F8FAFC] border border-[#EEF2F6] rounded-lg px-3.5 py-2 font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-sans font-medium text-[#344054]">透明加权公式：</span>
+            {reportData.personaEvaluations.map((pe, idx) => (
+              <span key={pe.personaId}>
+                {idx > 0 ? '+ ' : ''}
+                {pe.personaName}({pe.overallScore}×{pe.weightPercent ?? Math.round(100 / reportData.personaEvaluations.length)}%)
+              </span>
+            ))}
+            <span>= {report.overallScore} 分</span>
+          </div>
+        )}
 
         {/* Confidence & Blind Spots Disclosure */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-[#EEF2F6]">
@@ -451,15 +540,29 @@ export function ReportDetailView({
           {/* 6-dimension breakdown */}
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 bg-white border border-[#E4E7EC] rounded-xl p-6 space-y-4">
-              <h3 className="text-sm font-semibold text-[#111827]">六维体验评分分布</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#111827]">
+                  六维体验评分分布（{reportData.rubricMeta?.label || '通用首测标准'}）
+                </h3>
+                <span className="text-[11px] text-[#667085]">极差 ≥20 分标为高分歧</span>
+              </div>
               <div className="space-y-3.5">
-                {(Object.keys(DIMENSION_LABELS) as Array<keyof DimensionScores>).map((key) => {
+                {(Object.keys(dimLabels) as Array<keyof DimensionScores>).map((key) => {
                   const meanVal = reportData.dimensionScores[key];
+                  const spread = audit?.dimensionSpreads?.[key];
+                  const isDivergent = typeof spread === 'number' && spread >= 20;
                   return (
                     <div key={key} className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#344054] font-medium">{DIMENSION_LABELS[key]}</span>
-                        <span className="font-mono tabular-nums font-semibold text-[#111827]">
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="text-[#344054] font-medium">
+                          {dimLabels[key]}
+                          {isDivergent && (
+                            <span className="ml-2 text-[11px] font-normal text-[#B45309]">
+                              高分歧（极差 {spread}）
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-mono tabular-nums font-semibold text-[#111827] shrink-0">
                           {meanVal} / 100
                         </span>
                       </div>
@@ -513,14 +616,25 @@ export function ReportDetailView({
                 <tbody className="divide-y divide-[#EEF2F6]">
                   {reportData.consensusIssues.map((issue, idx) => {
                     const sev = SEVERITY_META[issue.severity] || SEVERITY_META.medium;
+                    const evMeta = issue.evidenceType ? EVIDENCE_TYPE_META[issue.evidenceType] : null;
                     return (
                       <tr key={idx} className="align-top">
                         <td className={`px-6 py-4 font-semibold whitespace-nowrap ${sev.text}`}>
                           {sev.label}
                         </td>
-                        <td className="px-4 py-4 space-y-1 max-w-xs">
+                        <td className="px-4 py-4 space-y-1.5 max-w-xs">
                           <div className="font-semibold text-[#111827]">{issue.title}</div>
                           <p className="text-[#475467] leading-relaxed">{issue.rootCause}</p>
+                          {(evMeta || issue.evidenceQuote) && (
+                            <div className={`text-[11px] leading-relaxed rounded-md px-2.5 py-1.5 ${evMeta?.bg || 'bg-[#F8FAFC]'}`}>
+                              {evMeta && (
+                                <span className={`font-semibold ${evMeta.color}`}>{evMeta.label}：</span>
+                              )}
+                              <span className="text-[#344054]">
+                                {issue.evidenceQuote || '未附原文锚点'}
+                              </span>
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-4 text-[#475467]">
                           {issue.affectedPersonas.join('、')}
@@ -538,6 +652,94 @@ export function ReportDetailView({
               </table>
             </div>
           </section>
+
+          {/* Focused Lean Human Verification Checklist */}
+          {checklist.length > 0 && (
+            <section className="bg-white border border-[#E4E7EC] rounded-xl p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <ClipboardList className="w-4 h-4 text-[#1D4ED8] mt-0.5 shrink-0" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#111827]">精简真人复核执行清单</h3>
+                    <p className="text-xs text-[#667085] mt-0.5">
+                      只将 5–8 名真实玩家集中用于 AI 高分歧、高危阻断、纯推演假设及感官/付费盲区，预计可节省 70% 人工评测成本
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {reviewedCount > 0 && (
+                    <span className="text-xs font-mono tabular-nums text-[#475467]">
+                      已复核 {reviewedCount}/{checklist.length} ·{' '}
+                      <span className="text-[#15803D]">证实 {confirmedCount}</span> ·{' '}
+                      <span className="text-[#B91C1C]">不符 {refutedCount}</span>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => exportFile('checklist')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#111827] bg-white hover:bg-[#F2F4F7] border border-[#D0D5DD] rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>导出执行清单</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="divide-y divide-[#EEF2F6]">
+                {checklist.map((item, idx) => {
+                  const cat = VERIFY_CATEGORY_META[item.category] || VERIFY_CATEGORY_META.human_blindspot;
+                  return (
+                    <div key={item.id} className="py-4 first:pt-1 last:pb-0 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                      <div className="space-y-1.5 text-xs max-w-3xl">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[#667085]">0{idx + 1}.</span>
+                          <span className={`font-semibold ${cat.color}`}>{cat.label}</span>
+                          <span aria-hidden="true" className="text-[#D0D5DD]">·</span>
+                          <span className="text-[#475467]">建议样本：{item.targetSegment}</span>
+                        </div>
+                        <p className="text-[#111827] font-medium leading-relaxed">
+                          定向任务：{item.taskPrompt}
+                        </p>
+                        <p className="text-[#475467]">
+                          通过标准：{item.passCriteria}
+                        </p>
+                        <p className="text-[#667085]">
+                          需真人理由：{item.whyHumanNeeded}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateChecklist?.(report.id, item.id, item.status === 'confirmed' ? 'pending' : 'confirmed')}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                            item.status === 'confirmed'
+                              ? 'bg-[#F0FDF4] border-[#15803D] text-[#15803D]'
+                              : 'bg-white border-[#D0D5DD] text-[#475467] hover:border-[#15803D] hover:text-[#15803D]'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>已证实</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateChecklist?.(report.id, item.id, item.status === 'refuted' ? 'pending' : 'refuted')}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                            item.status === 'refuted'
+                              ? 'bg-[#FEF2F2] border-[#B91C1C] text-[#B91C1C]'
+                              : 'bg-white border-[#D0D5DD] text-[#475467] hover:border-[#B91C1C] hover:text-[#B91C1C]'
+                          }`}
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>不符</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Action Roadmap */}
           <section className="bg-white border border-[#E4E7EC] rounded-xl p-6 space-y-4">
@@ -666,14 +868,26 @@ export function ReportDetailView({
             <div className="divide-y divide-[#EEF2F6]">
               {activePersonaEval.issues.map((issue, idx) => {
                 const sev = SEVERITY_META[issue.severity] || SEVERITY_META.medium;
+                const evMeta = issue.evidenceType ? EVIDENCE_TYPE_META[issue.evidenceType] : null;
                 return (
-                  <div key={idx} className="py-3.5 first:pt-0 last:pb-0 space-y-1 text-xs">
-                    <div className="flex items-center gap-2">
+                  <div key={idx} className="py-3.5 first:pt-0 last:pb-0 space-y-1.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className={`font-semibold ${sev.text}`}>{sev.label}</span>
                       <span aria-hidden="true" className="text-[#D0D5DD]">·</span>
                       <span className="font-semibold text-[#111827]">{issue.title}</span>
+                      {evMeta && (
+                        <>
+                          <span aria-hidden="true" className="text-[#D0D5DD]">·</span>
+                          <span className={`font-medium ${evMeta.color}`}>{evMeta.label}</span>
+                        </>
+                      )}
                     </div>
-                    <p className="text-[#475467]">依据：{issue.evidence}</p>
+                    {issue.evidenceQuote && (
+                      <div className={`rounded-md px-3 py-1.5 text-[11px] text-[#344054] ${evMeta?.bg || 'bg-[#F8FAFC]'}`}>
+                        证据锚点：「{issue.evidenceQuote}」
+                      </div>
+                    )}
+                    <p className="text-[#475467]">分析依据：{issue.evidence}</p>
                     <p className="text-[#111827]">建议：{issue.suggestion}</p>
                   </div>
                 );

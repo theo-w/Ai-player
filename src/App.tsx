@@ -41,6 +41,7 @@ import type {
   CalibrationRecord,
   EvaluationReport,
   PlayerPersona,
+  VerificationStatus,
 } from './types';
 import { CONFIDENCE_LABELS, DEFAULT_PERSONAS } from './data/defaultPersonas';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -439,6 +440,41 @@ function PlaySenseApp() {
     }
   };
 
+  const handleUpdateChecklist = async (
+    reportId: string,
+    itemId: string,
+    status: VerificationStatus
+  ) => {
+    const target = reports.find((r) => r.id === reportId);
+    if (!target || !target.reportData.verificationChecklist) return;
+    const updatedChecklist = target.reportData.verificationChecklist.map((item) =>
+      item.id === itemId ? { ...item, status } : item
+    );
+    const updatedReportData = {
+      ...target.reportData,
+      verificationChecklist: updatedChecklist,
+    };
+
+    if (user) {
+      try {
+        await updateDoc(doc(db, 'reports', reportId), {
+          reportData: updatedReportData,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `reports/${reportId}`);
+      }
+    }
+
+    setReports((prev) => {
+      const next = prev.map((r) =>
+        r.id === reportId ? { ...r, reportData: updatedReportData, updatedAt: new Date().toISOString() } : r
+      );
+      if (!user) saveLocal(LS_KEYS.reports, next);
+      return next;
+    });
+  };
+
   const handleAddCalibration = async (record: Omit<CalibrationRecord, 'id' | 'createdAt'>) => {
     const id = makeSafeId('cal');
     const nowIso = new Date().toISOString();
@@ -718,6 +754,7 @@ function PlaySenseApp() {
                     onBack={() => setSelectedReportId(null)}
                     onDelete={handleDeleteReport}
                     onAddCalibration={handleAddCalibration}
+                    onUpdateChecklist={handleUpdateChecklist}
                   />
                 ) : (
                   <div className="space-y-5">

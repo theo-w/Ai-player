@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, ExternalLink, ImagePlus, Loader2, Play, Search, X, AlertCircle } from 'lucide-react';
 import type { EvaluationReport, GroundedSource, PlayerPersona } from '../types';
 import { Avatar } from './Avatar';
-import { READING_HABIT_TEXT, SCENARIO_TEMPLATES, SPENDING_STYLE_TEXT } from '../data/defaultPersonas';
+import { GENRE_RUBRICS, READING_HABIT_TEXT, SCENARIO_TEMPLATES, SPENDING_STYLE_TEXT } from '../data/defaultPersonas';
 
 interface UploadedShot {
   id: string;
@@ -57,7 +57,17 @@ export function SimulatorView({
   const [searching, setSearching] = useState(false);
   const [searchNote, setSearchNote] = useState('');
   const [sources, setSources] = useState<GroundedSource[]>([]);
+  const [rubricId, setRubricId] = useState<string>('general');
+  const [weights, setWeights] = useState<Record<string, number>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeRubric = GENRE_RUBRICS.find((r) => r.id === rubricId) || GENRE_RUBRICS[0];
+
+  const getNormalizedWeight = (id: string): number => {
+    if (!selectedIds.includes(id) || selectedIds.length === 0) return 0;
+    const rawTotal = selectedIds.reduce((sum, pid) => sum + (weights[pid] ?? 50), 0) || 1;
+    return Math.round(((weights[id] ?? 50) / rawTotal) * 100);
+  };
 
   useEffect(() => {
     if (initialTemplateIdx !== null && SCENARIO_TEMPLATES[initialTemplateIdx]) {
@@ -116,7 +126,7 @@ export function SimulatorView({
       setSources(Array.isArray(data.sources) ? data.sources : []);
       setSearchNote(
         data.found
-          ? `已联网检索并预填《${data.gameTitle}》的公开信息，您可继续补充内部细节或上传实机截图。`
+          ? data.note || `已检索并预填《${data.gameTitle}》的公开信息，您可继续补充内部细节或上传实机截图。`
           : data.note || '未检索到足够可靠的公开信息，请手动补充测试场景描述。'
       );
     } catch (err) {
@@ -239,6 +249,15 @@ export function SimulatorView({
             name: s.name,
           })),
           sources,
+          rubric: {
+            id: activeRubric.id,
+            label: activeRubric.label,
+            dimensionLabels: activeRubric.dimensionLabels,
+            evidencePromptHint: activeRubric.evidencePromptHint,
+          },
+          personaWeights: Object.fromEntries(
+            selectedPersonas.map((p) => [p.id, weights[p.id] ?? 50])
+          ),
         }),
       });
 
@@ -325,9 +344,9 @@ export function SimulatorView({
         {/* Real game Google Search lookup bar */}
         <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 space-y-3">
           <div>
-            <h3 className="text-sm font-semibold text-[#111827]">联网检索任意真实游戏</h3>
+            <h3 className="text-sm font-semibold text-[#111827]">检索任意真实游戏</h3>
             <p className="text-xs text-[#667085] mt-0.5">
-              输入已上线或曝光过的真实游戏名，自动检索公开玩法、商业化模式与玩家高频反馈并预填下方表单
+              自动直连 Steam、App Store 与维基百科等公开渠道提取真实游戏资料并预填，不再依赖易限流的内置搜索配额
             </p>
           </div>
           <div className="flex gap-2">
@@ -483,6 +502,30 @@ export function SimulatorView({
             </label>
           </div>
 
+          {/* Genre-specific Rubric selector */}
+          <div className="space-y-2 pt-2 border-t border-[#EEF2F6]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#344054]">品类专属评估标准（Rubric）</span>
+              <span className="text-[11px] text-[#667085]">{activeRubric.description}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {GENRE_RUBRICS.map((rub) => (
+                <button
+                  key={rub.id}
+                  type="button"
+                  onClick={() => setRubricId(rub.id)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    rubricId === rub.id
+                      ? 'bg-[#EFF6FF] border-[#1D4ED8] text-[#1D4ED8]'
+                      : 'bg-white border-[#E4E7EC] text-[#475467] hover:border-[#D0D5DD] hover:text-[#111827]'
+                  }`}
+                >
+                  {rub.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <label className="block space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-[#344054]">测试场景 / 流程 / 痛点剧本 *</span>
@@ -560,7 +603,7 @@ export function SimulatorView({
           {running ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>{synthesizing ? '正在交叉验证并合成最终报告...' : 'AI 玩家分身正在并行试玩推演...'}</span>
+              <span>{synthesizing ? '正在交叉验证并合成最终报告...' : 'AI 玩家分身正在依次试玩推演...'}</span>
             </>
           ) : (
             <>
@@ -589,40 +632,71 @@ export function SimulatorView({
           <div className="divide-y divide-[#EEF2F6]">
             {personas.map((p) => {
               const selected = selectedIds.includes(p.id);
+              const pct = getNormalizedWeight(p.id);
               return (
-                <button
+                <div
                   key={p.id}
-                  type="button"
-                  disabled={running}
-                  onClick={() => togglePersona(p.id)}
-                  className={`w-full py-3 px-2 -mx-2 rounded-lg flex items-center justify-between gap-3 text-left transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                  className={`py-3 px-2 -mx-2 rounded-lg transition-colors space-y-2.5 ${
                     selected ? 'bg-[#EFF6FF]/60' : 'hover:bg-[#F9FAFB]'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar src={p.avatarUrl} name={p.name} size="md" />
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium text-[#111827] truncate">
-                        {p.name} <span className="text-xs font-normal text-[#667085]">· {p.archetype}</span>
-                      </div>
-                      <div className="text-[11px] text-[#667085] truncate mt-0.5">
-                        {SPENDING_STYLE_TEXT[p.spendingStyle]} · {READING_HABIT_TEXT[p.readingHabit]} · 耐心 {p.patienceMinutes}m
+                  <button
+                    type="button"
+                    disabled={running}
+                    onClick={() => togglePersona(p.id)}
+                    className="w-full flex items-center justify-between gap-3 text-left cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Avatar src={p.avatarUrl} name={p.name} size="md" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium text-[#111827] truncate">
+                          {p.name} <span className="text-xs font-normal text-[#667085]">· {p.archetype}</span>
+                        </div>
+                        <div className="text-[11px] text-[#667085] truncate mt-0.5">
+                          {SPENDING_STYLE_TEXT[p.spendingStyle]} · {READING_HABIT_TEXT[p.readingHabit]} · 耐心 {p.patienceMinutes}m
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div
-                    className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-                      selected
-                        ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                        : 'border-[#D0D5DD] bg-white'
-                    }`}
-                  >
-                    {selected && <Check className="w-3.5 h-3.5" />}
-                  </div>
-                </button>
+                    <div
+                      className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                        selected
+                          ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                          : 'border-[#D0D5DD] bg-white'
+                      }`}
+                    >
+                      {selected && <Check className="w-3.5 h-3.5" />}
+                    </div>
+                  </button>
+
+                  {selected && (
+                    <div className="flex items-center gap-3 pl-[52px] pr-1">
+                      <span className="text-[11px] text-[#667085] whitespace-nowrap shrink-0">受众权重</span>
+                      <input
+                        type="range"
+                        min={10}
+                        max={100}
+                        step={5}
+                        disabled={running}
+                        value={weights[p.id] ?? 50}
+                        onChange={(e) =>
+                          setWeights((prev) => ({ ...prev, [p.id]: Number(e.target.value) }))
+                        }
+                        className="flex-1 h-1 accent-[#1D4ED8]"
+                      />
+                      <span className="text-[11px] font-mono tabular-nums font-medium text-[#1D4ED8] w-9 text-right shrink-0">
+                        {pct}%
+                      </span>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
+          {selectedIds.length > 1 && (
+            <p className="text-[11px] text-[#667085] pt-1 border-t border-[#EEF2F6]">
+              最终综合分与六维均分将按上方归一化受众权重（合计 100%）进行精确加权计算，并自动披露分身极差。
+            </p>
+          )}
         </div>
 
         {/* Live streaming playtest feed */}

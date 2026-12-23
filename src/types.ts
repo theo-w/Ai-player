@@ -4,6 +4,9 @@ export type SeverityLevel = 'critical' | 'high' | 'medium' | 'suggestion';
 export type ConfidenceLevel = 'high' | 'medium' | 'low';
 export type EmotionState = 'engaged' | 'curious' | 'confused' | 'frustrated' | 'delighted' | 'bored';
 export type CalibrationVerdict = 'aligned' | 'overestimated' | 'underestimated' | 'pending';
+export type EvidenceType = 'scenario_quote' | 'screenshot_visual' | 'heuristic_inference';
+export type VerificationStatus = 'pending' | 'confirmed' | 'refuted';
+export type VerificationCategory = 'divergence' | 'critical_blocker' | 'ungrounded' | 'human_blindspot';
 
 export interface PlayerPersona {
   id: string;
@@ -37,6 +40,14 @@ export interface DimensionScores {
   monetizationFairness: number;
 }
 
+export interface RubricDefinition {
+  id: string;
+  label: string;
+  description: string;
+  dimensionLabels: Record<keyof DimensionScores, string>;
+  evidencePromptHint: string;
+}
+
 export interface TimelineNode {
   minute: number;
   stageLabel: string;
@@ -53,6 +64,8 @@ export interface PersonaIssue {
   severity: SeverityLevel;
   title: string;
   evidence: string;
+  evidenceType?: EvidenceType;
+  evidenceQuote?: string;
   suggestion: string;
 }
 
@@ -64,6 +77,7 @@ export interface PersonaEvaluation {
   readingHabit: ReadingHabit;
   skillLevel: number;
   patienceMinutes: number;
+  weightPercent?: number;
   overallScore: number;
   wouldContinuePlaying: boolean;
   predictedRetention: string;
@@ -81,6 +95,8 @@ export interface ConsensusIssue {
   title: string;
   affectedPersonas: string[];
   rootCause: string;
+  evidenceType?: EvidenceType;
+  evidenceQuote?: string;
   actionItem: string;
   ownerRole: string;
 }
@@ -97,6 +113,31 @@ export interface GroundedSource {
   title?: string;
 }
 
+export interface VerificationItem {
+  id: string;
+  category: VerificationCategory;
+  targetSegment: string;
+  taskPrompt: string;
+  passCriteria: string;
+  whyHumanNeeded: string;
+  status: VerificationStatus;
+}
+
+export interface AuditMetrics {
+  overallSpread: number;
+  dimensionSpreads: DimensionScores;
+  evidenceCoveragePct: number;
+  groundedIssueCount: number;
+  inferredIssueCount: number;
+  divergentDimensions: Array<keyof DimensionScores>;
+}
+
+export interface RubricMeta {
+  id: string;
+  label: string;
+  dimensionLabels: Record<keyof DimensionScores, string>;
+}
+
 export interface EvaluationReportData {
   executiveSummary: string;
   hasScreenshots: boolean;
@@ -109,6 +150,9 @@ export interface EvaluationReportData {
   recommendedActions: RecommendedAction[];
   personaEvaluations: PersonaEvaluation[];
   sources?: GroundedSource[];
+  rubricMeta?: RubricMeta;
+  auditMetrics?: AuditMetrics;
+  verificationChecklist?: VerificationItem[];
 }
 
 export interface EvaluationReport {

@@ -176,3 +176,104 @@ export const CONFIDENCE_LABELS: Record<string, { label: string; desc: string; co
   medium: { label: '中等置信度', desc: '已识别核心趋势，建议结合实机截图或小规模真人测二次核实。', color: '#B45309' },
   low: { label: '初步参考', desc: '样本或画面信息有限，建议补充更多分身与关键 UI 截图后重跑。', color: '#B91C1C' },
 };
+
+export const GENRE_RUBRICS: Array<{
+  id: string;
+  label: string;
+  description: string;
+  dimensionLabels: Record<keyof DimensionScores, string>;
+  evidencePromptHint: string;
+}> = [
+  {
+    id: 'general',
+    label: '通用首测标准',
+    description: '适用于绝大多数品类的前 30 分钟新手体验与基础留存筛查。',
+    dimensionLabels: DIMENSION_LABELS,
+    evidencePromptHint: '重点审查新手引导阻断、核心循环反馈、UI 层级清晰度与早期商业化弹窗时机。',
+  },
+  {
+    id: 'action_arpg',
+    label: '动作 / ARPG',
+    description: '强化打击反馈、受击硬直、镜头控制与 Boss 机制公平性判定。',
+    dimensionLabels: {
+      onboarding: '教学与连招引导',
+      coreLoop: '战斗节奏与爽感',
+      controlsFeedback: '判定容错与手感反馈',
+      uiReadability: '战斗 HUD 与预警可读性',
+      retentionDrive: '成长与挑战驱动力',
+      monetizationFairness: '数值卡关与逼氪度',
+    },
+    evidencePromptHint: '特别警惕无前摇全屏技、强制点亮式教学、战力数值硬锁以及按键遮挡视野；请诚实说明仅靠文本无法验证物理震动与帧延迟。',
+  },
+  {
+    id: 'gacha_narrative',
+    label: '二游 / 内容向 RPG',
+    description: '聚焦序章代入感、人设一致性、日常减负与抽卡预期管理。',
+    dimensionLabels: {
+      onboarding: '序章代入与世界观引入',
+      coreLoop: '剧情演出与探索循环',
+      controlsFeedback: '日常减负与操作顺滑度',
+      uiReadability: '视觉氛围与界面干净度',
+      retentionDrive: '角色魅力与长草预期',
+      monetizationFairness: '抽卡毒点与弹窗克制',
+    },
+    evidencePromptHint: '重点审查剧情高潮是否被弹窗打断、跳过键政策、首抽凑十连门槛以及翻译/文案人设割裂感。',
+  },
+  {
+    id: 'roguelike_strategy',
+    label: '策略卡牌 / Roguelike',
+    description: '聚焦构筑协同空间、词条精准度、单局变数与重开驱动力。',
+    dimensionLabels: {
+      onboarding: '规则理解门槛',
+      coreLoop: '构筑协同与决策深度',
+      controlsFeedback: '操作效率与失败重开成本',
+      uiReadability: '词条与数值透明清晰度',
+      retentionDrive: '局外成长与重玩欲',
+      monetizationFairness: '付费公平与内容定价',
+    },
+    evidencePromptHint: '重点审查模糊文案（如“大幅提升”“小概率”）、隐藏概率、多资源无图标说明以及暴毙缺乏失败复盘。',
+  },
+  {
+    id: 'casual_party',
+    label: '休闲 / 社交派对',
+    description: '聚焦前 3 分钟爽感门槛、单局碎片时长与开黑裂变体验。',
+    dimensionLabels: {
+      onboarding: '前 3 分钟上手门槛',
+      coreLoop: '单局爆点与搞笑互动',
+      controlsFeedback: '复活等待与失误容错',
+      uiReadability: '首屏图标密度与导视',
+      retentionDrive: '开黑社交与分享欲',
+      monetizationFairness: '外观付费与广告克制',
+    },
+    evidencePromptHint: '重点审查强迫单人练习关拖延组队、局内快捷信号缺失、首屏图标过载以及强拉新/季卡双弹窗。',
+  },
+];
+
+export const EVIDENCE_TYPE_META: Record<string, { label: string; color: string; bg: string; desc: string }> = {
+  scenario_quote: {
+    label: '剧本原文证据',
+    color: 'text-[#15803D]',
+    bg: 'bg-[#F0FDF4]',
+    desc: '直接引用自您填写的场景描述或检索资料原文',
+  },
+  screenshot_visual: {
+    label: '截图画面证据',
+    color: 'text-[#1D4ED8]',
+    bg: 'bg-[#EFF6FF]',
+    desc: '直接观察自您上传的实机/UI 截图位置与元素',
+  },
+  heuristic_inference: {
+    label: '逻辑推演假设',
+    color: 'text-[#B45309]',
+    bg: 'bg-[#FFFBEB]',
+    desc: '缺乏直接原文/画面证据，属于基于经验的推演，建议真人核实',
+  },
+};
+
+export const VERIFY_CATEGORY_META: Record<string, { label: string; color: string }> = {
+  divergence: { label: 'AI 分歧裁决', color: 'text-[#B45309]' },
+  critical_blocker: { label: '高危阻断核实', color: 'text-[#B91C1C]' },
+  ungrounded: { label: '推演假设待证', color: 'text-[#1D4ED8]' },
+  human_blindspot: { label: '感官与付费盲区', color: 'text-[#475467]' },
+};
+
